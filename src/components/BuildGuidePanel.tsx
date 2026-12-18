@@ -43,11 +43,10 @@ export const BuildGuidePanel: React.FC<BuildGuidePanelProps> = ({config, apps}) 
 
           <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
             <div className="text-xs font-mono text-slate-500 mb-1">02. Cloud Compile</div>
-            <div className="text-sm font-semibold text-slate-900">Push to GitHub Actions</div>
+            <div className="text-sm font-semibold text-slate-900">Push &amp; Run GitHub Actions</div>
             <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-              Upload the unzipped folder to a GitHub repo. GitHub runs Gradle 8.9 on Ubuntu and builds both{' '}
-              <span className="font-mono">app-debug.apk</span> and{' '}
-              <span className="font-mono">app-release</span> artifacts (optionally signed via secrets).
+              Push this repository directly to GitHub (the included <span className="font-mono">build-apk.yml</span> workflow generates &amp; compiles{' '}
+              <span className="font-mono">app-debug.apk</span> automatically), or upload the exported ZIP to any repo.
             </p>
           </div>
 

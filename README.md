@@ -52,17 +52,17 @@
 
 ---
 
-## Export & Build the Android APK
+## Build the Android APK
 
-1. Run the web studio (or open your deployed instance) and click **Export Android ZIP** in the top-right corner, then unzip the downloaded folder.
-2. **Without Android Studio (GitHub Actions Cloud Build):**
-   - Upload all unzipped files to a GitHub repository (make sure the hidden `.github/workflows/build-apk.yml` folder is included).
-   - Open the **Actions** tab and run **Build Android APKs** (or push to `main`).
-   - Download **`app-debug-apk`** from the finished run and install `app-debug.apk` on your Android phone.
-   - *(Optional)* Add `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` in repository secrets for signed release builds.
-3. **With Android Studio:**
-   - Open Android Studio → click **Open** (not New Project) → select the unzipped folder (`settings.gradle.kts` + `app/`).
-   - Wait for Gradle Sync, then click **Build → Build App Bundle(s) / APK(s) → Build APK(s)** (or **Run ▶** via USB Debugging).
+### Option 1: Build Automatically From This GitHub Repo (No Second Repo Needed)
+1. Push this repository to GitHub (the root `.github/workflows/build-apk.yml` workflow is already included).
+2. Open your repo's **Actions** tab and click the **Build Android APKs** run (or click **Run workflow**).
+3. Download **`app-debug-apk`** from **Artifacts**, unzip it, and install `app-debug.apk` on your Android phone (you can customize launcher layout, Static apps, colors, and limits directly inside the phone app, or import a JSON backup).
+4. *(Optional)* Add `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` in repository secrets for signed release builds.
+
+### Option 2: Export Standalone ZIP (Pre-Baked Browser Settings / Android Studio)
+1. Open the web studio, customize your settings, click **Export Android ZIP**, and unzip the downloaded folder.
+2. Open the unzipped folder in **Android Studio** (**Open** → select `settings.gradle.kts` folder → Gradle Sync → **Build → Build APK(s)** or **Run ▶** via USB Debugging).
 
 ---
 
