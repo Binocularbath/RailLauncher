@@ -1658,6 +1658,19 @@ class UsageStatsRepository(private val context: Context) {
         val lastClosed = mutableMapOf<String, Long>()
         var unlockCount = 0
 
+        val resumedType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            UsageEvents.Event.ACTIVITY_RESUMED
+        } else {
+            @Suppress("DEPRECATION")
+            UsageEvents.Event.MOVE_TO_FOREGROUND
+        }
+        val pausedType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            UsageEvents.Event.ACTIVITY_PAUSED
+        } else {
+            @Suppress("DEPRECATION")
+            UsageEvents.Event.MOVE_TO_BACKGROUND
+        }
+
         runCatching {
             val events = usm.queryEvents(startMs, endMs)
             val event = UsageEvents.Event()
@@ -1665,19 +1678,21 @@ class UsageStatsRepository(private val context: Context) {
                 events.getNextEvent(event)
                 val pkgName = event.packageName ?: continue
                 when (event.eventType) {
-                    UsageEvents.Event.ACTIVITY_RESUMED -> {
+                    resumedType -> {
                         if (pkgName != selfPkg) {
                             openCounts[pkgName] = (openCounts[pkgName] ?: 0) + 1
                         }
                     }
-                    UsageEvents.Event.ACTIVITY_PAUSED -> {
+                    pausedType -> {
                         if (pkgName != selfPkg) {
                             val prev = lastClosed[pkgName] ?: 0L
                             if (event.timeStamp > prev) lastClosed[pkgName] = event.timeStamp
                         }
                     }
-                    UsageEvents.Event.KEYGUARD_HIDDEN -> {
-                        unlockCount++
+                    else -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && event.eventType == UsageEvents.Event.KEYGUARD_HIDDEN) {
+                            unlockCount++
+                        }
                     }
                 }
             }
@@ -3797,7 +3812,7 @@ private fun TypeToOpenHomeLayout(
                 }
             } else if (matchingApps.isEmpty()) {
                 Text(
-                    text = "No apps match \"\$searchQuery\"",
+                    text = "No apps match \\"\$searchQuery\\"",
                     color = textColor.copy(alpha = 0.65f),
                     fontSize = 13.sp
                 )
