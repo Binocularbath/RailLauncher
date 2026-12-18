@@ -143,15 +143,19 @@ export function generateAndroidProjectFiles(
       description: 'Setup, cloud APK build, digital wellbeing features, and Android Studio guide',
       content: `# ${appName}
 
-> **Vibe-Coded Project Notice:** This Android launcher was **vibe coded** through conversational AI prototyping to help people spend less time on their phones. Expect direct, practical Kotlin + Jetpack Compose code built for simplicity and personal use.
+> **⚡ 100% Vibe-Coded Project Notice:** This Android launcher was **100% vibe coded** through conversational AI prompting to help people spend less time on their phones. Expect direct, practical Kotlin + Jetpack Compose code built rapidly for personal simplicity and digital wellbeing rather than polished enterprise software.
 
 A minimalist, offline-first single-screen Android launcher built with Kotlin and Jetpack Compose.
 
+## Android Compatibility
+- **Runs on:** **Android 8.0 (Oreo / API 26)** and newer (through Android 15/16)
+- **Compiled / Targeted for:** **Android 15 (API 35)**
+
 ## Features Implemented
 - **Three Home Screen Modes**:
-  - **Icon Grid (6×4)**: 6 static apps pinned in the left column, with 3 scrollable columns (6 rows visible) on the right and optional App Groups (tap to open, long-press to rename/edit).
+  - **Icons (6×4)**: 6 static apps pinned in the left column, with 3 scrollable columns (6 rows visible) on the right and optional App Groups (tap to open, long-press to rename/edit).
   - **Names Only (No Icons)**: Minimalist text-only list with unified hairline rows and your 6 static app names pinned seamlessly at the bottom.
-  - **Type to Open**: Hides the full scrollable app list completely until you type in Quick Search, leaving only your Static 6 essentials visible.
+  - **Type to Open**: Complete blank minimalism—hides all apps (including your Static 6) until you type in Quick Search.
 - **Screen Time & Usage Analytics (\`UsageStatsManager\`)**: Tracks daily screen time per app, open counts, phone unlocks, and canceled pauses — sortable by **Most Time Spent** or **Most Opened** inside Settings → Habits, with a calm optional summary line on Home.
 - **Intention Prompt, Session Budgets & Cooldowns**: Flagged high-friction apps ask *"Why are you opening this?"* with optional 1m/5m/10m budgets and block impulsive re-opens during your cooldown window.
 - **Wind-Down & Work Focus Schedules**: Automatically enable greyscale / Type-to-Open layout during evening Wind-Down hours, and hide distracting apps during Work Focus hours.
@@ -165,7 +169,7 @@ A minimalist, offline-first single-screen Android launcher built with Kotlin and
 3. Click **Build → Build App Bundle(s) / APK(s) → Build APK(s)** (or plug in your phone with USB debugging enabled and press **Run**).
 
 ## Option B: Build Debug & Release APKs via GitHub Actions (No Android Studio Needed)
-1. Upload all files from this folder to a GitHub repository.
+1. Upload all files from this folder to a GitHub repository (make sure the hidden \`.github/workflows/build-apk.yml\` folder is included).
 2. Open the **Actions** tab and run **Build Android APKs** (or push to \`main\`).
 3. Download \`app-debug-apk\` (ready to sideload) or \`app-release-apk\`.
 4. *(Optional Release Signing)* Add repository secrets \`KEYSTORE_BASE64\`, \`KEYSTORE_PASSWORD\`, \`KEY_ALIAS\`, and \`KEY_PASSWORD\`.

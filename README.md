@@ -1,36 +1,68 @@
 # RailLauncher Studio
 
-> **⚡ Vibe-Coded Project Notice**  
-> This entire project—both the interactive web workbench and the exported Kotlin/Jetpack Compose Android launcher—was **100% vibe coded** through iterative natural-language prompting. Expect pragmatic, direct code tailored around personal simplicity and digital wellbeing rather than over-engineered enterprise architecture.
+> **⚡ 100% Vibe-Coded Project Notice**  
+> Everything in this repository—both the web workbench/phone simulator and the generated Kotlin/Jetpack Compose Android launcher—was **100% vibe coded** through conversational AI iteration. It was built rapidly for real-world personal digital wellbeing and experimentation, not as polished enterprise software. Read through the code, fork it, tweak it, and use it at your own discretion.
 
-**RailLauncher Studio** is a minimalist Android launcher workbench, live interactive phone simulator, and exportable **Android Studio (Kotlin + Jetpack Compose)** project generator designed to help people spend **less time on their phones**.
+**RailLauncher Studio** is an offline-first minimalist Android launcher workbench, interactive phone simulator, and **Android Studio (Kotlin + Jetpack Compose)** project generator designed to help people spend **less time on their phones**.
+
+---
+
+## Android Compatibility
+
+- **Minimum Android Version:** **Android 8.0 (Oreo / API 26)** and newer (works on Android 8, 9, 10, 11, 12, 13, 14, 15, and 16).
+- **Target & Compile SDK:** **Android 15 (API 35)** (adaptive + Material You monochrome icons, Android 11+ `<queries>` app visibility, Android 13+ Work Profile badges, and Android 15-ready edge-to-edge/role handling).
+- **APK Output:** Builds both `app-debug.apk` (ready to sideload directly) and `app-release.apk` (optionally signed via GitHub Secrets).
 
 ---
 
 ## Screenshots
 
-| Icon Grid View (6×4 + Folders) | Names-Only + Greyscale Mode | 2-Second Mindful Open Delay |
+| Icon Grid View (6×4 + Folders) | Names-Only + Greyscale Mode | Mindful Open Delay |
 | :---: | :---: | :---: |
-| ![Icon Grid Home Screen](docs/screenshots/icon-grid-home.jpg) | ![Names-Only Greyscale Mode](docs/screenshots/names-only-greyscale.jpg) | ![2-Second Mindful Open Delay](docs/screenshots/mindful-open-delay.jpg) |
+| ![Icon Grid Home Screen](docs/screenshots/icon-grid-home.jpg) | ![Names-Only Greyscale Mode](docs/screenshots/names-only-greyscale.jpg) | ![Mindful Open Delay](docs/screenshots/mindful-open-delay.jpg) |
 
 ---
 
 ## Core Features
 
-- **Two Screens Only**: Opens directly to the **Home Screen**. Swiping **left-to-right** reveals the **Widget Screen**, which hosts widgets exclusively from your own installed Android apps (`AppWidgetHost`).
-- **Two Clean Home Modes**:
-  - **Icon Grid (6×4)**: 6 static apps pinned down the left rail + 3 scrollable columns on the right with optional **App Groups / Folders**.
-  - **Names Only (No Icons)**: Ungrouped **A–Z** app names scrolling above + your 6 static app names pinned at the bottom.
-- **2-Second Mindful Open Delay (On by Default)**: Every app tap pauses for 2 seconds with a calm *"Take a breath"* countdown and **Cancel** button to curb impulse opens (toggleable in Settings).
-- **Digital Wellbeing Aesthetics**:
+### Minimalist Home & Navigation
+- **Two Screens Only:** Opens directly to your **Home Screen**. Swiping **left-to-right** reveals the **Widget Screen**, which hosts widgets exclusively from your own installed Android apps (`AppWidgetHost`).
+- **Three Distraction-Free Home Views:**
+  - **Icons (6×4):** 6 static apps pinned down the left rail + 3 scrollable columns on the right with optional **App Groups / Folders** (no search bar).
+  - **Names Only:** Clean text-only list with unified hairline rows and your 6 static app names pinned seamlessly at the bottom (no icons, no search bar, no alphabetical sidebar).
+  - **Type to Open:** Complete blank minimalism—hides all apps (including your Static 6) until you start typing the app name you deliberately came to open.
+- **Digital Wellbeing Visuals:**
   - **Zero notification badges / unread dots**
-  - **Greyscale (Monochrome) Mode** toggle across the launcher
-  - **Solid pastel colors only** on the Home Screen (no distracting wallpapers); choose a photo from **Photos** for the **Lock Screen** only
-- **Hidden Apps (Add Anytime · Password + Confirm to Remove)**:
-  - Hide any app with one tap whenever you want—no password needed to hide.
-  - Optionally set a **4–128 character password** (salted SHA-256) so removing an app from Hidden Apps requires both your password and a confirmation step.
-- **Long-Press App Actions**: Press and hold any app for **App Info**, **Uninstall**, or **Hide App**.
-- **Offline & Private**: Generated Android launcher requests zero internet, contacts, or location permissions.
+  - **Greyscale (Monochrome) Mode** across the launcher
+  - **Solid pastel colors only** on the Home Screen (no preset wallpapers or distracting art); optionally pick your own photo for the **Lock Screen** only, or keep it matching your calm pastel color.
+- **Long-Press App Actions:** Rename aliases, inspect **App Info**, **Uninstall**, **Hide App**, or pin/move between Static 6 and the grid.
+
+### Digital Wellbeing & Habit-Breaking Tools
+- **Screen Time & Usage Stats (`UsageStatsManager`):** Tracks daily foreground time, app open counts, phone unlocks, and canceled impulse pauses—sortable by **Most Time Spent** or **Most Opened** inside Settings → Habits, with a calm optional summary line on Home.
+- **Mindful Open Delay:** Configurable breath countdown (`0–10s`, default `2s`) with a **Cancel** button before launching apps.
+- **Intention Prompts & Session Budgets:** Flag high-friction apps to ask *"Why are you opening this?"* before opening, with optional `1m / 5m / 10m` session budgets.
+- **Re-Open Cooldowns:** Temporarily blocks impulsive back-to-back re-opens after closing a flagged app.
+- **Wind-Down & Work Focus Schedules:** Automatically switch to Greyscale / Type-to-Open during evening Wind-Down hours, and hide distracting apps during Work Focus hours.
+- **Settings Impulse Shield & Password Lock:** Adds an optional `0–60s` wait countdown before weakening limits, plus salted SHA-256 password protection for Settings and unhiding Hidden Apps.
+- **Calm Notification Digest (`NotificationListenerService`):** Holds non-urgent notifications locally off the lock screen into a quiet digest card on the Widget Screen while letting urgent apps through.
+
+### Privacy & Security
+- **100% Offline Android Launcher:** Requests **zero** `INTERNET` permissions (`android:allowBackup="false"`), zero analytics, and connects to zero external servers.
+- **Local-Only Web Workbench:** Simulator preferences, usage previews, and custom JSON backups stay strictly in your browser (`localStorage`), with salted SHA-256 lock secrets excluded from backup exports.
+
+---
+
+## Export & Build the Android APK
+
+1. Run the web studio (or open your deployed instance) and click **Export Android ZIP** in the top-right corner, then unzip the downloaded folder.
+2. **Without Android Studio (GitHub Actions Cloud Build):**
+   - Upload all unzipped files to a GitHub repository (make sure the hidden `.github/workflows/build-apk.yml` folder is included).
+   - Open the **Actions** tab and run **Build Android APKs** (or push to `main`).
+   - Download **`app-debug-apk`** from the finished run and install `app-debug.apk` on your Android phone.
+   - *(Optional)* Add `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` in repository secrets for signed release builds.
+3. **With Android Studio:**
+   - Open Android Studio → click **Open** (not New Project) → select the unzipped folder (`settings.gradle.kts` + `app/`).
+   - Wait for Gradle Sync, then click **Build → Build App Bundle(s) / APK(s) → Build APK(s)** (or **Run ▶** via USB Debugging).
 
 ---
 
@@ -41,18 +73,10 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000` in your browser to customize the launcher, test it in the live phone simulator, or export the Android Studio project.
-
----
-
-## Export & Build the Android APK
-
-1. Click **Export Android ZIP** in the top-right corner of RailLauncher Studio and unzip the folder.
-2. **In Android Studio**: Click **Open**, choose the unzipped folder (with `settings.gradle.kts` and `app/`), wait for Gradle Sync, and click **Build → Build App Bundle(s) / APK(s) → Build APK(s)** (or **Run ▶** via USB debugging).
-3. **Without Android Studio**: Push the unzipped Android folder to a GitHub repository and run the included `.github/workflows/build-apk.yml` GitHub Action to download `app-debug.apk`.
+Open `http://localhost:3000` in your browser to customize the launcher, test habits in the live phone simulator, inspect the generated Kotlin files, or export the Android Studio ZIP.
 
 ---
 
 ## Vibe-Coded Disclaimer
 
-Built fast through conversational iteration to test minimalist launcher ideas in real life. Feel free to fork, tweak, and remix!
+Built quickly through conversational prompting to prototype a calmer, anti-doomscroll Android phone setup. Expect pragmatic code optimized for clarity and iteration—contributions, forks, and remixes are welcome!
