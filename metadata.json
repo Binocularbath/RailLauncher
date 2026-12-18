@@ -1,0 +1,6 @@
+{
+  "name": "RailLauncher Studio",
+  "description": "Vibe-coded minimalist Android launcher workbench, live simulator, and Kotlin Jetpack Compose project generator built to help users spend less time on their phones.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
