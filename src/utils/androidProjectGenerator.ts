@@ -249,7 +249,7 @@ jobs:
           for f in app/build/outputs/apk/release/*.apk; do
             [ -f "$f" ] && ASSETS+=("$f")
           done
-          NOTES="Automated APK build from commit \${GITHUB_SHA::7}. Download \\\`app-debug.apk\\\` to install directly on Android 8.0+."
+          NOTES="Automated APK build from commit \${GITHUB_SHA::7}. Install \\\`app-release.apk\\\` (recommended, R8-optimized for smooth scrolling) on Android 8.0+."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "\${ASSETS[@]}" --clobber
             gh release edit "$TAG" --notes "$NOTES"
@@ -375,8 +375,8 @@ android {
         applicationId = "${pkg}"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
     }
 
     signingConfigs {
@@ -394,7 +394,9 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
-            signingConfig = signingConfigs.findByName("release")
+            isDebuggable = false
+            // Fall back to debug signing so CI produces an installable R8-optimized release APK even without custom keystore secrets
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -436,8 +438,12 @@ dependencies {
       path: 'app/proguard-rules.pro',
       language: 'properties',
       description: 'R8 / ProGuard rules for release builds',
-      content: `# Keep Compose and DataStore classes intact
+      content: `# Keep Compose, DataStore, and system service classes intact under R8
 -dontwarn java.lang.invoke.StringConcatFactory
+-keepattributes *Annotation*
+-keep class ${pkg}.service.CalmNotificationListenerService { *; }
+-keep class ${pkg}.model.** { *; }
+-dontwarn kotlinx.coroutines.**
 `,
     },
     {
@@ -467,6 +473,7 @@ dependencies {
 
     <application
         android:allowBackup="false"
+        android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
@@ -630,8 +637,10 @@ dependencies {
       description: 'App, group, wallpaper, widget, usage summary, and calm digest data models',
       content: `package ${pkg}.model
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 
+@Immutable
 data class AppInfo(
     val packageName: String,
     val activityName: String,
@@ -644,17 +653,20 @@ data class AppInfo(
         get() = "\$packageName:\$userSerial"
 }
 
+@Immutable
 data class AppGroupRecord(
     val id: String,
     val name: String,
     val packages: List<String>
 )
 
+@Immutable
 data class WidgetEntry(
     val id: Int,
     val heightDp: Int = 200
 )
 
+@Immutable
 data class PastelWallpaperOption(
     val id: String,
     val label: String,
@@ -662,6 +674,7 @@ data class PastelWallpaperOption(
     val isLight: Boolean
 )
 
+@Immutable
 data class AppUsageStat(
     val packageName: String,
     val displayName: String,
@@ -670,6 +683,7 @@ data class AppUsageStat(
     val lastClosedTimestampMs: Long = 0L
 )
 
+@Immutable
 data class IntentionLogRecord(
     val packageName: String,
     val appLabel: String,
@@ -678,6 +692,7 @@ data class IntentionLogRecord(
     val timestampMs: Long
 )
 
+@Immutable
 data class UsageOverview(
     val hasUsagePermission: Boolean = false,
     val unlocksToday: Int = 0,
@@ -688,6 +703,7 @@ data class UsageOverview(
     val recentIntentions: List<IntentionLogRecord> = emptyList()
 )
 
+@Immutable
 data class CalmDigestItem(
     val key: String,
     val packageName: String,
@@ -2033,6 +2049,7 @@ class AppRepository(private val context: Context) {
         val canvas = Canvas(bitmap)
         drawable.setBounds(0, 0, canvas.width, canvas.height)
         drawable.draw(canvas)
+        bitmap.prepareToDraw()
         return bitmap
     }
 }
@@ -2062,16 +2079,19 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
+@Immutable
 data class AppGroupUi(
     val id: String,
     val name: String,
     val apps: List<AppInfo>
 )
 
+@Immutable
 data class LauncherUiState(
     val layoutMode: String = LauncherPreferences.MODE_GRID_ICONS,
     val effectiveLayoutMode: String = LauncherPreferences.MODE_GRID_ICONS,
@@ -2278,7 +2298,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val prefs = preferences.preferencesFlow.first()
             val apps = installedAppsFlow.value
             if (apps.isEmpty()) return@launch
-            usageOverviewFlow.value = usageRepo.loadTodayOverview(
+            val next = usageRepo.loadTodayOverview(
                 installedApps = apps,
                 aliases = prefs.appAliases,
                 localOpens = prefs.localOpensToday,
@@ -2286,6 +2306,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 pausesSavedToday = prefs.pausesSavedToday,
                 recentIntentions = prefs.recentIntentions
             )
+            if (next != usageOverviewFlow.value) {
+                usageOverviewFlow.value = next
+            }
         }
     }
 
@@ -2421,19 +2444,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -2460,9 +2480,10 @@ fun LauncherRoot(
     val view = LocalView.current
     val isSystemDark = isSystemInDarkTheme()
 
+    val currentPage by remember { derivedStateOf { pagerState.currentPage } }
     val useLightSystemBars = when {
         showSettings -> !isSystemDark
-        pagerState.currentPage == 0 -> false
+        currentPage == 0 -> false
         else -> uiState.wallpaperOption.isLight
     }
 
@@ -2473,48 +2494,43 @@ fun LauncherRoot(
         controller.isAppearanceLightNavigationBars = useLightSystemBars
     }
 
-    val openSettingsGuarded = {
-        viewModel.refreshUsageOverview()
-        if (uiState.hasHiddenPassword && uiState.lockAllSettingsWithPassword) {
-            settingsPwdInput = ""
-            settingsPwdError = ""
-            showSettingsUnlockDialog = true
-        } else {
-            showSettings = true
-        }
-    }
-
-    val grayscalePaint = remember {
-        Paint().apply {
-            colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
-        }
-    }
-
-    BackHandler(enabled = showSettings || pagerState.currentPage == 0) {
-        when {
-            showSettings -> showSettings = false
-            pagerState.currentPage == 0 -> scope.launch { pagerState.animateScrollToPage(1) }
-        }
-    }
-
-    val rootModifier = Modifier
-        .fillMaxSize()
-        .background(Color(uiState.wallpaperOption.argbHex))
-        .let { base ->
-            if (uiState.effectiveGrayscale) {
-                base.drawWithContent {
-                    drawIntoCanvas { canvas ->
-                        canvas.saveLayer(Rect(0f, 0f, size.width, size.height), grayscalePaint)
-                        drawContent()
-                        canvas.restore()
-                    }
-                }
+    val openSettingsGuarded = remember(uiState.hasHiddenPassword, uiState.lockAllSettingsWithPassword) {
+        {
+            viewModel.refreshUsageOverview()
+            if (uiState.hasHiddenPassword && uiState.lockAllSettingsWithPassword) {
+                settingsPwdInput = ""
+                settingsPwdError = ""
+                showSettingsUnlockDialog = true
             } else {
-                base
+                showSettings = true
             }
         }
+    }
 
-    Box(modifier = rootModifier) {
+    val grayscaleColorFilter = remember {
+        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+    }
+    val effectiveWallpaperColor = remember(uiState.wallpaperOption.argbHex, uiState.effectiveGrayscale) {
+        val raw = Color(uiState.wallpaperOption.argbHex)
+        if (!uiState.effectiveGrayscale) raw
+        else {
+            val lum = 0.2126f * raw.red + 0.7152f * raw.green + 0.0722f * raw.blue
+            Color(lum, lum, lum, raw.alpha)
+        }
+    }
+
+    BackHandler(enabled = showSettings || currentPage == 0) {
+        when {
+            showSettings -> showSettings = false
+            currentPage == 0 -> scope.launch { pagerState.animateScrollToPage(1) }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(effectiveWallpaperColor)
+    ) {
         if (showSettings) {
             SettingsScreen(
                 uiState = uiState,
@@ -2561,6 +2577,7 @@ fun LauncherRoot(
         } else {
             HorizontalPager(
                 state = pagerState,
+                beyondViewportPageCount = 1,
                 modifier = Modifier.fillMaxSize()
             ) { page ->
                 when (page) {
@@ -2582,6 +2599,7 @@ fun LauncherRoot(
                     )
                     1 -> HomeScreen(
                         uiState = uiState,
+                        iconColorFilter = if (uiState.effectiveGrayscale) grayscaleColorFilter else null,
                         onLaunchApp = viewModel::launchApp,
                         onRecordMindfulCancel = viewModel::recordMindfulPauseSaved,
                         onOpenAppInfo = viewModel::openAppInfo,
@@ -2663,6 +2681,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -2685,7 +2704,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -2722,7 +2743,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -2741,8 +2765,13 @@ import kotlin.math.ceil
 
 private sealed interface GridCellItem {
     data class GroupItem(val group: AppGroupUi) : GridCellItem
-    data class AppItem(val app: AppInfo) : GridCellItem
+    data class AppItem(val app: AppInfo, val displayName: String) : GridCellItem
 }
+
+private data class TextRowItem(
+    val app: AppInfo,
+    val displayLabel: String
+)
 
 private data class CooldownGateState(
     val app: AppInfo,
@@ -2768,6 +2797,7 @@ fun formatCompactDuration(totalSeconds: Long): String {
 @Composable
 fun HomeScreen(
     uiState: LauncherUiState,
+    iconColorFilter: ColorFilter?,
     onLaunchApp: (AppInfo, String?, Int?) -> Unit,
     onRecordMindfulCancel: () -> Unit,
     onOpenAppInfo: (AppInfo) -> Unit,
@@ -2778,7 +2808,10 @@ fun HomeScreen(
     onRenameGroup: (String, String) -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    val dateLabel = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date())
+    val dateFormatter = remember { SimpleDateFormat("EEE, MMM d", Locale.getDefault()) }
+    val dateLabel = remember(uiState.usageOverview.totalOpensToday, uiState.usageOverview.unlocksToday) {
+        dateFormatter.format(Date())
+    }
     val isLight = uiState.wallpaperOption.isLight
     val contentColor = if (isLight) Color(0xFF0F172A) else Color.White
 
@@ -2869,15 +2902,14 @@ fun HomeScreen(
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .combinedClickable(
-                onClick = {},
-                onLongClick = onOpenSettings
-            )
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .pointerInput(Unit) {
+                    detectTapGestures(onLongPress = { onOpenSettings() })
+                }
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -3002,6 +3034,7 @@ fun HomeScreen(
             else -> IconGridHomeLayout(
                 uiState = uiState,
                 isLight = isLight,
+                iconColorFilter = iconColorFilter,
                 onAppClick = requestLaunch,
                 onAppLongClick = { menuApp = it },
                 onGroupLongClick = { menuGroup = it },
@@ -3452,15 +3485,19 @@ fun HomeScreen(
 private fun IconGridHomeLayout(
     uiState: LauncherUiState,
     isLight: Boolean,
+    iconColorFilter: ColorFilter?,
     onAppClick: (AppInfo) -> Unit,
     onAppLongClick: (AppInfo) -> Unit,
     onGroupLongClick: (AppGroupUi) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var openGroupId by remember { mutableStateOf<String?>(null) }
-    val gridItems = remember(uiState.visibleGroups, uiState.ungroupedGridApps) {
-        uiState.visibleGroups.map { GridCellItem.GroupItem(it) } +
-            uiState.ungroupedGridApps.map { GridCellItem.AppItem(it) }
+    val gridState = rememberLazyGridState()
+    val gridItems = remember(uiState.visibleGroups, uiState.ungroupedGridApps, uiState.appAliases) {
+        buildList(uiState.visibleGroups.size + uiState.ungroupedGridApps.size) {
+            uiState.visibleGroups.forEach { add(GridCellItem.GroupItem(it)) }
+            uiState.ungroupedGridApps.forEach { add(GridCellItem.AppItem(it, uiState.displayName(it))) }
+        }
     }
     val textColor = if (isLight) Color(0xFF0F172A) else Color.White
     val dividerColor = if (isLight) Color(0xFF0F172A).copy(alpha = 0.14f) else Color.White.copy(alpha = 0.16f)
@@ -3488,6 +3525,7 @@ private fun IconGridHomeLayout(
                                 displayName = uiState.displayName(app),
                                 showLabel = uiState.showLabels,
                                 textColor = textColor,
+                                iconColorFilter = iconColorFilter,
                                 onClick = { onAppClick(app) },
                                 onLongClick = { onAppLongClick(app) }
                             )
@@ -3506,6 +3544,7 @@ private fun IconGridHomeLayout(
 
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
+                state = gridState,
                 modifier = Modifier
                     .weight(3f)
                     .fillMaxHeight()
@@ -3516,6 +3555,12 @@ private fun IconGridHomeLayout(
                         when (item) {
                             is GridCellItem.GroupItem -> "group_\${item.group.id}"
                             is GridCellItem.AppItem -> "app_\${item.app.uniqueKey}"
+                        }
+                    },
+                    contentType = { item ->
+                        when (item) {
+                            is GridCellItem.GroupItem -> "group"
+                            is GridCellItem.AppItem -> "app"
                         }
                     }
                 ) { item ->
@@ -3531,14 +3576,16 @@ private fun IconGridHomeLayout(
                                 showLabel = uiState.showLabels,
                                 isLight = isLight,
                                 textColor = textColor,
+                                iconColorFilter = iconColorFilter,
                                 onClick = { openGroupId = item.group.id },
                                 onLongClick = { onGroupLongClick(item.group) }
                             )
                             is GridCellItem.AppItem -> LauncherAppTile(
                                 app = item.app,
-                                displayName = uiState.displayName(item.app),
+                                displayName = item.displayName,
                                 showLabel = uiState.showLabels,
                                 textColor = textColor,
+                                iconColorFilter = iconColorFilter,
                                 onClick = { onAppClick(item.app) },
                                 onLongClick = { onAppLongClick(item.app) }
                             )
@@ -3592,7 +3639,7 @@ private fun IconGridHomeLayout(
                             .heightIn(max = 320.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(openGroup.apps, key = { it.uniqueKey }) { app ->
+                        items(openGroup.apps, key = { it.uniqueKey }, contentType = { "app" }) { app ->
                             Box(
                                 modifier = Modifier.height(86.dp),
                                 contentAlignment = Alignment.Center
@@ -3602,6 +3649,7 @@ private fun IconGridHomeLayout(
                                     displayName = uiState.displayName(app),
                                     showLabel = true,
                                     textColor = Color.White,
+                                    iconColorFilter = iconColorFilter,
                                     onClick = {
                                         openGroupId = null
                                         onAppClick(app)
@@ -3627,6 +3675,7 @@ private fun LauncherGroupTile(
     showLabel: Boolean,
     isLight: Boolean,
     textColor: Color,
+    iconColorFilter: ColorFilter?,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
@@ -3636,7 +3685,6 @@ private fun LauncherGroupTile(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(14.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -3645,8 +3693,7 @@ private fun LauncherGroupTile(
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(folderBg)
+                .background(folderBg, RoundedCornerShape(14.dp))
                 .border(1.dp, folderBorder, RoundedCornerShape(14.dp))
                 .padding(5.dp)
         ) {
@@ -3669,16 +3716,15 @@ private fun LauncherGroupTile(
                                     Image(
                                         bitmap = app.icon,
                                         contentDescription = null,
-                                        modifier = Modifier
-                                            .size(17.dp)
-                                            .clip(RoundedCornerShape(5.dp))
+                                        colorFilter = iconColorFilter,
+                                        filterQuality = FilterQuality.Low,
+                                        modifier = Modifier.size(17.dp)
                                     )
                                 } else if (app != null) {
                                     Box(
                                         modifier = Modifier
                                             .size(17.dp)
-                                            .clip(RoundedCornerShape(5.dp))
-                                            .background(MaterialTheme.colorScheme.primaryContainer),
+                                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(5.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
@@ -3720,39 +3766,43 @@ private fun TextOnlyHomeLayout(
     onAppLongClick: (AppInfo) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val listState = rememberLazyListState()
     val textColor = if (isLight) Color(0xFF0F172A) else Color.White
     val rowDivider = if (isLight) Color(0xFF0F172A).copy(alpha = 0.14f) else Color.White.copy(alpha = 0.14f)
+    val rows = remember(uiState.scrollableApps, uiState.appAliases) {
+        uiState.scrollableApps.map { app ->
+            val name = uiState.displayName(app)
+            TextRowItem(app = app, displayLabel = if (app.isWorkProfile) "\$name · Work" else name)
+        }
+    }
 
     Column(modifier = modifier.padding(horizontal = 6.dp)) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            items(items = uiState.scrollableApps, key = { it.uniqueKey }) { app ->
-                val labelText = if (app.isWorkProfile) {
-                    "\${uiState.displayName(app)} · Work"
-                } else {
-                    uiState.displayName(app)
-                }
-                Box(
+            items(
+                items = rows,
+                key = { it.app.uniqueKey },
+                contentType = { "text_app" }
+            ) { row ->
+                Text(
+                    text = row.displayLabel,
+                    color = textColor.copy(alpha = 0.94f),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
                         .combinedClickable(
-                            onClick = { onAppClick(app) },
-                            onLongClick = { onAppLongClick(app) }
+                            onClick = { onAppClick(row.app) },
+                            onLongClick = { onAppLongClick(row.app) }
                         )
                         .padding(horizontal = 8.dp, vertical = 10.dp)
-                ) {
-                    Text(
-                        text = labelText,
-                        color = textColor.copy(alpha = 0.94f),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                )
                 HorizontalDivider(color = rowDivider)
             }
         }
@@ -3761,7 +3811,13 @@ private fun TextOnlyHomeLayout(
             for (slotIndex in 0 until 6) {
                 val app = uiState.staticSlots.getOrNull(slotIndex)
                 val staticLabel = app?.let { uiState.displayName(it) } ?: "Slot \${slotIndex + 1}"
-                Box(
+                Text(
+                    text = staticLabel,
+                    color = textColor.copy(alpha = if (app != null) 0.94f else 0.42f),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
                         .combinedClickable(
@@ -3770,16 +3826,7 @@ private fun TextOnlyHomeLayout(
                             onLongClick = { if (app != null) onAppLongClick(app) }
                         )
                         .padding(horizontal = 8.dp, vertical = 10.dp)
-                ) {
-                    Text(
-                        text = staticLabel,
-                        color = textColor.copy(alpha = if (app != null) 0.94f else 0.42f),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                )
                 if (slotIndex < 5) {
                     HorizontalDivider(color = rowDivider)
                 }
@@ -3804,10 +3851,15 @@ private fun TypeToOpenHomeLayout(
 
     val matchingApps = remember(uiState.nonHiddenApps, normalizedQuery, uiState.appAliases) {
         if (normalizedQuery.isBlank()) emptyList()
-        else uiState.nonHiddenApps.filter { app ->
-            uiState.displayName(app).lowercase().contains(normalizedQuery) ||
-                app.label.lowercase().contains(normalizedQuery)
-        }
+        else uiState.nonHiddenApps
+            .filter { app ->
+                uiState.displayName(app).lowercase().contains(normalizedQuery) ||
+                    app.label.lowercase().contains(normalizedQuery)
+            }
+            .map { app ->
+                val name = uiState.displayName(app)
+                TextRowItem(app = app, displayLabel = if (app.isWorkProfile) "\$name · Work" else name)
+            }
     }
 
     Column(modifier = modifier.padding(horizontal = 6.dp)) {
@@ -3845,30 +3897,26 @@ private fun TypeToOpenHomeLayout(
                 )
             } else {
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(items = matchingApps, key = { it.uniqueKey }) { app ->
-                        val labelText = if (app.isWorkProfile) {
-                            "\${uiState.displayName(app)} · Work"
-                        } else {
-                            uiState.displayName(app)
-                        }
-                        Box(
+                    items(
+                        items = matchingApps,
+                        key = { it.app.uniqueKey },
+                        contentType = { "text_app" }
+                    ) { row ->
+                        Text(
+                            text = row.displayLabel,
+                            color = textColor.copy(alpha = 0.94f),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .combinedClickable(
-                                    onClick = { onAppClick(app) },
-                                    onLongClick = { onAppLongClick(app) }
+                                    onClick = { onAppClick(row.app) },
+                                    onLongClick = { onAppLongClick(row.app) }
                                 )
                                 .padding(horizontal = 8.dp, vertical = 10.dp)
-                        ) {
-                            Text(
-                                text = labelText,
-                                color = textColor.copy(alpha = 0.94f),
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        )
                         HorizontalDivider(color = rowDivider)
                     }
                 }
@@ -3884,13 +3932,13 @@ private fun LauncherAppTile(
     displayName: String,
     showLabel: Boolean,
     textColor: Color,
+    iconColorFilter: ColorFilter?,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(14.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -3900,14 +3948,15 @@ private fun LauncherAppTile(
             Image(
                 bitmap = app.icon,
                 contentDescription = displayName,
+                colorFilter = iconColorFilter,
+                filterQuality = FilterQuality.Medium,
                 modifier = Modifier.size(48.dp)
             )
         } else {
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -5751,7 +5800,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        viewModel.refreshInstalledApps()
+        // Package changes are tracked live via LauncherApps.Callback; avoid reloading all icon bitmaps on every return to Home
         viewModel.refreshUsageOverview()
     }
 

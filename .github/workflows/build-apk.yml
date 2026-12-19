@@ -80,7 +80,7 @@ jobs:
           for f in android/app/build/outputs/apk/release/*.apk; do
             [ -f "$f" ] && ASSETS+=("$f")
           done
-          NOTES="Automated APK build from commit ${GITHUB_SHA::7}. Download \`app-debug.apk\` to install directly on Android 8.0+."
+          NOTES="Automated APK build from commit ${GITHUB_SHA::7}. Install \`app-release.apk\` (recommended, R8-optimized for smooth scrolling) on Android 8.0+. (If updating from a previous CI build without custom signing secrets, uninstall the older APK first.)"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${ASSETS[@]}" --clobber
             gh release edit "$TAG" --notes "$NOTES"
