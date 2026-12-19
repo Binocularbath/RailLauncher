@@ -184,7 +184,11 @@ A minimalist, offline-first single-screen Android launcher built with Kotlin and
 on:
   push:
     branches: [ "main", "master" ]
+    tags: [ "v*" ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -231,6 +235,29 @@ jobs:
         with:
           name: app-release-apk
           path: app/build/outputs/apk/release/*.apk
+
+      - name: Publish APKs to GitHub Releases
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          if [[ "\${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="\${GITHUB_REF_NAME}"
+          else
+            TAG="latest"
+          fi
+          ASSETS=("app/build/outputs/apk/debug/app-debug.apk")
+          for f in app/build/outputs/apk/release/*.apk; do
+            [ -f "$f" ] && ASSETS+=("$f")
+          done
+          NOTES="Automated APK build from commit \${GITHUB_SHA::7}. Download \\\`app-debug.apk\\\` to install directly on Android 8.0+."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "\${ASSETS[@]}" --clobber
+            gh release edit "$TAG" --notes "$NOTES"
+          else
+            gh release create "$TAG" "\${ASSETS[@]}" \\
+              --title "${appName} ($TAG)" \\
+              --notes "$NOTES"
+          fi
 `,
     },
     {

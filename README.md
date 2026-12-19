@@ -57,7 +57,7 @@
 ### Option 1: Build Automatically From This GitHub Repo (No Second Repo Needed)
 1. Push this repository to GitHub (the root `.github/workflows/build-apk.yml` workflow is already included).
 2. Open your repo's **Actions** tab and click the **Build Android APKs** run (or click **Run workflow**).
-3. Download **`app-debug-apk`** from **Artifacts**, unzip it, and install `app-debug.apk` on your Android phone (you can customize launcher layout, Static apps, colors, and limits directly inside the phone app, or import a JSON backup).
+3. Download `app-debug.apk` directly from the **Releases** tab (**`latest`** release), or from the **Build Android APKs** run's **Artifacts** (`app-debug-apk`). You can customize launcher layout, Static apps, colors, and limits directly inside the phone app, or import a JSON backup.
 4. *(Optional)* Add `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` in repository secrets for signed release builds.
 
 ### Option 2: Export Standalone ZIP (Pre-Baked Browser Settings / Android Studio)
